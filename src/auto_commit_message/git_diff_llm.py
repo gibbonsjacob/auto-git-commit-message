@@ -4,11 +4,11 @@ from langchain_core.runnables import Runnable
 from langchain_ollama import ChatOllama
 from langchain.schema import HumanMessage, SystemMessage
 from typing import Union, Optional, Dict, Any
-from auto_commit_message.server_utils import OllamaServer
+from server_utils import OllamaServer
 import argparse
 import re
 import subprocess
-import psutil 
+import psutil
 
 
 
@@ -21,8 +21,8 @@ You are an expert assistant that focuses entirely on reading git diff's and gene
 
 **Guidelines:**
 
-* If multiple files/functions have changed, you must give a summary of changes for EACH file/function. 
-* You MUST start each file/function's summary with the name of the file/function 
+* If multiple files/functions have changed, you must give a summary of changes for EACH file/function.
+* You MUST start each file/function's summary with the name of the file/function
 * Always use the imperative mood (e.g., "Add", "Fix", "Update", "Refactor").
 * Be concise: ideally under 128 characters for the subject line.
 * Focus on intent (the "why" and "what"), not line-by-line details.
@@ -81,7 +81,7 @@ def is_ollama_running(model_name):
         Checks if an Ollama model process is currently running.
     Args:
         model_name (str): Name of the Ollama model.
-    
+
     Returns:
         int | None: PID of the running process if found, otherwise None.
     """
@@ -100,11 +100,11 @@ def split_diff_by_file(diff_text):
         Splits a git diff into a dictionary keyed by filename.
     Args:
         diff_text (str): The full git diff text.
-    
+
     Returns:
         dict: Dictionary mapping filenames to their individual diff text.
     """
-    
+
     file_diffs = {}
     current_file = None
     lines = []
@@ -137,11 +137,11 @@ def preprocess_diff(diff_text, distracting_files=None):
     Args:
         diff_text (str): The full git diff text.
         distracting_files (list[str], optional): List of filenames to remove. Defaults to ["pyproject.toml", "uv.lock"].
-    
+
     Returns:
         tuple[str, bool]: Filtered diff text and a flag indicating if distracting files were present.
     """
-    
+
     if distracting_files is None:
         distracting_files = ["pyproject.toml", "uv.lock"]
 
@@ -171,7 +171,7 @@ class HelperLLM(Runnable):
             Generates a commit message based on the given diff text.
         Args:
             diff_text (str): The git diff text to generate a message from.
-        
+
         Returns:
             str: Suggested commit message.
         """
@@ -180,7 +180,7 @@ class HelperLLM(Runnable):
             HumanMessage(content=prompt),
         ]
         response = self.llm.invoke(messages)
-        
+
         return response.content
 
     def invoke(
@@ -192,11 +192,11 @@ class HelperLLM(Runnable):
             prompt = input.get("text") or input.get("query") or ""
         else:
             prompt = input
-            
+
         if not isinstance(prompt, str):
             prompt = str(prompt)
         return self.generate(prompt)
-    
+
 
 def copy_to_clipboard(text: str):
     """
@@ -204,9 +204,9 @@ def copy_to_clipboard(text: str):
         Copies the provided text to the macOS clipboard.
     Args:
         text (str): Text to copy.
-    
+
     """
-    
+
     process = subprocess.Popen(
         ['pbcopy'], stdin=subprocess.PIPE, close_fds=True
     )
@@ -226,7 +226,7 @@ def generate_commit_message(server: OllamaServer, llm: HelperLLM, diff_text, mod
         llm (helperLLM): LLM instance to generate commit messages.
         diff_text (str): Full git diff text.
         model_name (str, optional): Ollama model name. Defaults to "Meta-LLaMA-3.1-8B-Instruct".
-    
+
     Returns:
         str: Generated commit message.
     """
@@ -235,16 +235,16 @@ def generate_commit_message(server: OllamaServer, llm: HelperLLM, diff_text, mod
     pid = server.get_pid()
     try:
 
-        
+
             filtered_diff_text, append_note = preprocess_diff(diff_text)
             response = llm.generate(filtered_diff_text)
             if append_note:
-                response += " and updated documentation accordingly"        
-        
+                response += " and updated documentation accordingly"
+
         # LLM likes to sometimes add "**Commit Message**" to the response, so we'll parse that out here
             return re.sub(r'^\s*\*\*Commit Message:\*\*\s*', '', response, flags=re.IGNORECASE)
 
-    
+
     finally:
         # If we started Ollama, kill it
         if pid:
@@ -254,7 +254,8 @@ def generate_commit_message(server: OllamaServer, llm: HelperLLM, diff_text, mod
 
 
 def main(diff_text: str | None = None):
-    model_name = "hf.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF:Q4_K_M"
+    # model_name = "hf.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF:Q4_K_M"
+    model_name = 'qwen3:14b'
     server = OllamaServer(model_name)
     server.start()
 
@@ -265,10 +266,10 @@ def main(diff_text: str | None = None):
     if not diff_text.strip():
         print("No diff provided!")
         exit(1)
-    
+
     llm = HelperLLM(model_name=model_name)
     commit_msg = generate_commit_message(server, llm, diff_text, model_name)
-    
+
     print(f"Generated Commit Message: {commit_msg}")
     copy_to_clipboard(commit_msg)
     server.stop()
@@ -279,7 +280,7 @@ def main_cli():
     parser = argparse.ArgumentParser(description="Generate a commit message from staged git diff")
     parser.add_argument("--diff", type=str, help="Optional path to file with git diff (defaults to stdin)")
     args = parser.parse_args()
-    
+
     diff_text = None
     if args.diff:
         with open(args.diff, "r") as f:
